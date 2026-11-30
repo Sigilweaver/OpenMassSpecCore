@@ -21,6 +21,8 @@ the `SpectrumSource` trait every parser implements, the canonical
 (with optional indexed mzML output and SHA-1 footer), typed PSI-MS terms
 generated from `psi-ms.obo`, and a cross-vendor conformance harness.
 
+If OpenMassSpecCore is useful to you, starring the repo helps other people find it.
+
 This repository is a Cargo workspace with two crates:
 
 | Crate                | Purpose                                                        |
