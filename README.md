@@ -1,6 +1,7 @@
 # openmassspec-core
 
 [![CI](https://github.com/Sigilweaver/OpenMassSpecCore/actions/workflows/ci.yml/badge.svg)](https://github.com/Sigilweaver/OpenMassSpecCore/actions/workflows/ci.yml)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25734493.svg)](https://doi.org/10.5281/zenodo.25734493)
 [![crates.io](https://img.shields.io/crates/v/openmassspec-core.svg)](https://crates.io/crates/openmassspec-core)
 [![docs.rs](https://img.shields.io/docsrs/openmassspec-core)](https://docs.rs/openmassspec-core)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](https://github.com/Sigilweaver/OpenMassSpecCore/blob/main/LICENSE)
