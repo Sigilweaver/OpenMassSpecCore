@@ -18,7 +18,7 @@ use std::collections::BTreeMap;
 
 use crate::cv;
 use crate::enums::{
-    Activation, Analyzer, CollisionEnergyUnit, MobilityArrayKind, Polarity, ScanMode,
+    Activation, Analyzer, CollisionEnergyUnit, MobilityArrayKind, Polarity, ScanMode, SummaryBasis,
 };
 use crate::leniency::Check;
 use crate::warning::Warning;
@@ -282,6 +282,17 @@ pub struct SpectrumRecord {
     /// Base-peak intensity. If `None`, the mzML writer computes it from
     /// `intensity`.
     pub base_peak_intensity: Option<f64>,
+    /// What `total_ion_current`, `base_peak_mz` and `base_peak_intensity`
+    /// describe. `None` means unknown, and the conformance harness then
+    /// expects them to match the arrays, as for [`SummaryBasis::Arrays`].
+    ///
+    /// Set [`SummaryBasis::Instrument`] only where the source is known to
+    /// state a separate measurement, for example a total stored beside a
+    /// profile curve. The harness does not compare those values with the
+    /// arrays, so a wrong mark hides decoding errors. Changes no output:
+    /// the mzML writer and the Arrow bridge do not read it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub summary_basis: Option<SummaryBasis>,
     /// Lowest observed m/z. If `None`, the writer uses `mz.first()`.
     pub low_mz: Option<f64>,
     /// Highest observed m/z. If `None`, the writer uses `mz.last()`.
@@ -347,6 +358,7 @@ impl SpectrumRecord {
             total_ion_current: None,
             base_peak_mz: None,
             base_peak_intensity: None,
+            summary_basis: None,
             low_mz: None,
             high_mz: None,
             scan_windows: Vec::new(),
@@ -396,14 +408,37 @@ impl SpectrumRecord {
         self
     }
 
-    /// Total ion current, computed from `intensity` when not pre-populated.
-    pub fn effective_tic(&self) -> f64 {
-        self.total_ion_current
-            .unwrap_or_else(|| self.intensity.iter().map(|&v| v as f64).sum())
+    /// Sum of `intensity`, ignoring any declared `total_ion_current`.
+    pub fn array_tic(&self) -> f64 {
+        self.intensity.iter().map(|&v| v as f64).sum()
     }
 
-    /// Base-peak `(mz, intensity)`, computed from the arrays when not
-    /// pre-populated. Returns `None` when the spectrum has no peaks, even if
+    /// `(mz, intensity)` of the tallest point in the arrays, ignoring any
+    /// declared base peak. The first maximum wins ties. `None` when the
+    /// spectrum has no peaks.
+    pub fn array_base_peak(&self) -> Option<(f64, f64)> {
+        // `total_cmp` orders NaN above every number, so a NaN is a visible
+        // maximum rather than being skipped; the writer rejects non-finite
+        // values before they get here.
+        let (best_idx, best) = self.intensity.iter().copied().enumerate().reduce(|a, b| {
+            if b.1.total_cmp(&a.1).is_gt() {
+                b
+            } else {
+                a
+            }
+        })?;
+        Some((*self.mz.get(best_idx)?, best as f64))
+    }
+
+    /// Total ion current: the declared value, or [`array_tic`](Self::array_tic)
+    /// when none is declared.
+    pub fn effective_tic(&self) -> f64 {
+        self.total_ion_current.unwrap_or_else(|| self.array_tic())
+    }
+
+    /// Base-peak `(mz, intensity)`: the declared pair, or
+    /// [`array_base_peak`](Self::array_base_peak) when either half is not
+    /// declared. Returns `None` when the spectrum has no peaks, even if
     /// `base_peak_mz` and `base_peak_intensity` are set: an empty spectrum
     /// has no base peak.
     pub fn effective_base_peak(&self) -> Option<(f64, f64)> {
@@ -413,17 +448,7 @@ impl SpectrumRecord {
         if let (Some(mz), Some(i)) = (self.base_peak_mz, self.base_peak_intensity) {
             return Some((mz, i));
         }
-        // `total_cmp` orders NaN above every number, so a NaN is a visible
-        // maximum rather than being skipped; the writer rejects non-finite
-        // values before they get here. The first maximum wins ties.
-        let (best_idx, best) = self.intensity.iter().copied().enumerate().reduce(|a, b| {
-            if b.1.total_cmp(&a.1).is_gt() {
-                b
-            } else {
-                a
-            }
-        })?;
-        Some((*self.mz.get(best_idx)?, best as f64))
+        self.array_base_peak()
     }
 
     /// `(low_mz, high_mz)`, falling back to the first/last entries in `mz`
@@ -676,6 +701,7 @@ setters!(SpectrumRecord {
     opt with_total_ion_current total_ion_current: f64,
     opt with_base_peak_mz base_peak_mz: f64,
     opt with_base_peak_intensity base_peak_intensity: f64,
+    opt with_summary_basis summary_basis: SummaryBasis,
     opt with_low_mz low_mz: f64,
     opt with_high_mz high_mz: f64,
     val with_scan_windows scan_windows: Vec<ScanWindow>,
@@ -792,6 +818,34 @@ setters!(RunMetadata {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn array_summaries_ignore_declared_values() {
+        let rec = SpectrumRecord::new(0, 1, "scan=1")
+            .with_peaks(vec![100.0, 200.0, 300.0], vec![1.0, 5.0, 5.0])
+            .with_total_ion_current(99.0)
+            .with_base_peak_mz(300.0)
+            .with_base_peak_intensity(42.0);
+        assert_eq!(rec.array_tic(), 11.0);
+        assert_eq!(rec.array_base_peak(), Some((200.0, 5.0)), "first tie");
+        assert_eq!(rec.effective_tic(), 99.0);
+        assert_eq!(rec.effective_base_peak(), Some((300.0, 42.0)));
+        let empty = SpectrumRecord::new(0, 1, "scan=1").with_total_ion_current(99.0);
+        assert_eq!(empty.array_tic(), 0.0);
+        assert_eq!(empty.array_base_peak(), None);
+    }
+
+    #[test]
+    fn summary_basis_is_optional_in_json() {
+        let rec = SpectrumRecord::new(0, 1, "scan=1");
+        let json = serde_json::to_string(&rec).unwrap();
+        assert!(!json.contains("summary_basis"), "{json}");
+        assert_eq!(serde_json::from_str::<SpectrumRecord>(&json).unwrap(), rec);
+        let rec = rec.with_summary_basis(crate::SummaryBasis::Instrument);
+        let json = serde_json::to_string(&rec).unwrap();
+        assert!(json.contains(r#""summary_basis":"instrument""#), "{json}");
+        assert_eq!(serde_json::from_str::<SpectrumRecord>(&json).unwrap(), rec);
+    }
 
     #[test]
     fn deserialized_cv_terms_own_their_strings() {

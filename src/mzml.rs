@@ -2127,6 +2127,7 @@ mod tests {
             total_ion_current: None,
             base_peak_mz: None,
             base_peak_intensity: None,
+            summary_basis: None,
             low_mz: None,
             high_mz: None,
             scan_windows: Vec::new(),

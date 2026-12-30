@@ -227,6 +227,31 @@ impl CollisionEnergyUnit {
     }
 }
 
+/// What the total and base peak declared on a
+/// [`SpectrumRecord`](crate::SpectrumRecord) describe; see
+/// [`SpectrumRecord::summary_basis`](crate::SpectrumRecord::summary_basis).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[non_exhaustive]
+pub enum SummaryBasis {
+    /// The record's own `mz` and `intensity` arrays.
+    #[serde(rename = "arrays")]
+    Arrays,
+    /// A separate measurement stated by the instrument, which need not equal
+    /// a value calculated from the arrays.
+    #[serde(rename = "instrument")]
+    Instrument,
+}
+
+impl SummaryBasis {
+    /// Stable label (`"arrays"`, `"instrument"`).
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Arrays => "arrays",
+            Self::Instrument => "instrument",
+        }
+    }
+}
+
 /// A label that is not the `as_str` label of any variant of the named enum.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("unknown {enum_name} label {label:?}")]
@@ -265,6 +290,7 @@ from_str_labels!(
 );
 from_str_labels!(MobilityArrayKind: InverseReducedVsPerCm2, DriftTimeMilliseconds);
 from_str_labels!(CollisionEnergyUnit: Ev, Nce);
+from_str_labels!(SummaryBasis: Arrays, Instrument);
 
 #[cfg(test)]
 mod tests {
@@ -316,6 +342,7 @@ mod tests {
             MobilityArrayKind::DriftTimeMilliseconds,
         ]);
         roundtrip(&[CollisionEnergyUnit::Ev, CollisionEnergyUnit::Nce]);
+        roundtrip(&[SummaryBasis::Arrays, SummaryBasis::Instrument]);
     }
 
     #[test]

@@ -17,9 +17,10 @@
 //!    peak to be the base peak and no observed range.
 //! 2. `inv_mobility_per_peak`, when present, has the same length as `mz`.
 //! 3. `total_ion_current`, when provided by the parser, equals
-//!    `sum(intensity)` within a relative tolerance.
+//!    `sum(intensity)` within a relative tolerance, unless the record's
+//!    `summary_basis` is [`SummaryBasis::Instrument`].
 //! 4. `base_peak_intensity`, when provided, equals the maximum of
-//!    `intensity` within tolerance.
+//!    `intensity` within tolerance, with the same exception.
 //! 5. MS2+ spectra carry a [`crate::PrecursorInfo`] with at least one of
 //!    `target_mz`, `selected_mz`, or `precursor_native_id` populated.
 //! 6. Retention time is non-decreasing within the spectrum stream of one
@@ -37,6 +38,7 @@
 
 use std::collections::HashMap;
 
+use crate::enums::SummaryBasis;
 use crate::source::SpectrumSource;
 use crate::types::SpectrumRecord;
 use crate::warning::WarningKind;
@@ -371,8 +373,11 @@ fn check_one(
             });
         }
     }
-    if let Some(tic) = s.total_ion_current {
-        let computed: f64 = s.intensity.iter().map(|&v| v as f64).sum();
+    // An instrument measurement is not a claim about the arrays, so there is
+    // nothing to compare it with. Every other check still applies.
+    let describes_arrays = s.summary_basis != Some(SummaryBasis::Instrument);
+    if let Some(tic) = s.total_ion_current.filter(|_| describes_arrays) {
+        let computed = s.array_tic();
         if !rel_close(tic, computed, FLOAT_REL_TOL) {
             return Err(ConformanceError::TicMismatch {
                 native_id: s.native_id.clone(),
@@ -381,7 +386,7 @@ fn check_one(
             });
         }
     }
-    if let Some(bp) = s.base_peak_intensity {
+    if let Some(bp) = s.base_peak_intensity.filter(|_| describes_arrays) {
         // An empty spectrum declares none (checked above), so the arrays
         // are not empty here.
         let computed = s
@@ -519,6 +524,7 @@ mod tests {
             total_ion_current: Some(30.0),
             base_peak_mz: Some(200.0),
             base_peak_intensity: Some(20.0),
+            summary_basis: None,
             low_mz: Some(100.0),
             high_mz: Some(200.0),
             scan_windows: Vec::new(),
@@ -558,6 +564,53 @@ mod tests {
         let mut src = ToySource(vec![s], None);
         let err = assert_source_invariants(&mut src).unwrap_err();
         assert!(matches!(err, ConformanceError::TicMismatch { .. }));
+    }
+
+    #[test]
+    fn instrument_summaries_are_not_compared_with_the_arrays() {
+        let mut s = ok_spec(0, 1, 1.0);
+        s.total_ion_current = Some(999.0);
+        s.base_peak_intensity = Some(50.0);
+        s.summary_basis = Some(SummaryBasis::Instrument);
+        assert_eq!(assert_iter_invariants([s.clone()]).unwrap(), 1);
+
+        // The same numbers fail when they claim to describe the arrays, or
+        // when nothing says what they describe.
+        for basis in [None, Some(SummaryBasis::Arrays)] {
+            let mut s = s.clone();
+            s.summary_basis = basis;
+            let err = assert_iter_invariants([s.clone()]).unwrap_err();
+            assert!(matches!(err, ConformanceError::TicMismatch { .. }));
+            s.total_ion_current = None;
+            let err = assert_iter_invariants([s]).unwrap_err();
+            assert!(matches!(
+                err,
+                ConformanceError::BasePeakIntensityMismatch { .. }
+            ));
+        }
+
+        // Every other check still applies.
+        let mut unsorted = s;
+        unsorted.mz.reverse();
+        assert!(assert_iter_invariants([unsorted]).is_err());
+    }
+
+    #[test]
+    fn instrument_basis_does_not_excuse_an_empty_spectrum() {
+        let mut s = ok_spec(0, 1, 1.0);
+        s.mz.clear();
+        s.intensity.clear();
+        s.total_ion_current = Some(999.0);
+        s.base_peak_mz = None;
+        s.base_peak_intensity = None;
+        s.low_mz = None;
+        s.high_mz = None;
+        s.summary_basis = Some(SummaryBasis::Instrument);
+        let err = assert_iter_invariants([s.clone()]).unwrap_err();
+        assert!(matches!(err, ConformanceError::EmptySpectrum { .. }));
+        s.warnings
+            .push(crate::Warning::new(WarningKind::EmptySpectrum, "no peaks"));
+        assert_eq!(assert_iter_invariants([s]).unwrap(), 1);
     }
 
     #[test]

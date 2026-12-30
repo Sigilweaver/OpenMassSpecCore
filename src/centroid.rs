@@ -161,6 +161,7 @@ fn centroid_record(
     rec.total_ion_current = None;
     rec.base_peak_mz = None;
     rec.base_peak_intensity = None;
+    rec.summary_basis = None;
     rec.low_mz = None;
     rec.high_mz = None;
     // The noise floor can remove every peak; an empty spectrum carries the
@@ -343,6 +344,7 @@ mod tests {
             total_ion_current: Some(intensity.iter().map(|&v| v as f64).sum()),
             base_peak_mz: Some(100.0),
             base_peak_intensity: Some(100.0),
+            summary_basis: None,
             low_mz: Some(99.0),
             high_mz: Some(201.0),
             scan_windows: Vec::new(),
