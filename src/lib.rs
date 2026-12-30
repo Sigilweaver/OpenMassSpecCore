@@ -9,7 +9,8 @@
 //!   [`RunMetadata`], [`CvTerm`]. All are `#[non_exhaustive]` and built with
 //!   constructors plus `with_*` setters.
 //! * Shared enums: [`Polarity`], [`ScanMode`], [`Analyzer`],
-//!   [`Activation`], [`Compression`], [`MobilityArrayKind`].
+//!   [`Activation`], [`Compression`], [`MobilityArrayKind`],
+//!   [`SummaryBasis`].
 //! * A trait every vendor parser implements: [`SpectrumSource`]. Its
 //!   iterators yield `Result` items, so decode errors reach the consumer.
 //! * One canonical mzML 1.1.0 writer: [`write_mzml`] and
@@ -45,7 +46,7 @@ pub mod cv;
 pub use centroid::Centroided;
 pub use enums::{
     Activation, Analyzer, CollisionEnergyUnit, Compression, MobilityArrayKind, ParseLabelError,
-    Polarity, ScanMode,
+    Polarity, ScanMode, SummaryBasis,
 };
 pub use error::{Error, RecordProblem, Result};
 pub use leniency::{Check, Leniency, UnknownCheck};

@@ -6,6 +6,22 @@ crate adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- `SpectrumRecord::summary_basis` and `SummaryBasis` state what a record's
+  declared total and base peak describe: its own arrays, or a separate
+  measurement made by the instrument. The conformance harness skips the total
+  and base-peak comparison only for `SummaryBasis::Instrument`, and still
+  rejects negative values there. Records that
+  do not set it are checked as before, and mzML and Arrow output is unchanged.
+- `SpectrumRecord::array_tic` and `array_base_peak` always calculate from the
+  arrays, whatever the record declares.
+
+### Fixed
+
+- `SpectrumRecord::effective_tic` is `0`, not negative zero, for a spectrum
+  with no peaks and no declared total. mzML could state such a total as `-0`.
+
 ## [4.0.0] - 2026-11-27
 
 Reader authors, users of records and Python users: see
