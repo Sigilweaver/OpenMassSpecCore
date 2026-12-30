@@ -2,7 +2,7 @@
 name = "openmassspec-arrow"
 description = "Apache Arrow RecordBatch bridge for openmassspec-core spectrum records."
 # Own version line: a new Arrow major is released here without renumbering Core.
-version = "4.0.0"
+version = "4.0.1"
 edition.workspace = true
 rust-version.workspace = true
 authors.workspace = true
@@ -23,7 +23,7 @@ default = ["arrow-60"]
 arrow-60 = ["dep:arrow-array-60", "dep:arrow-schema-60"]
 
 [dependencies]
-openmassspec-core = { version = "4.0.0", path = "../.." }
+openmassspec-core = { version = "4.1.0", path = "../.." }
 thiserror = "2"
 arrow-array-60 = { package = "arrow-array", version = "60", optional = true }
 arrow-schema-60 = { package = "arrow-schema", version = "60", optional = true }

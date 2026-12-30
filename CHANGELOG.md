@@ -6,6 +6,8 @@ crate adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [4.1.0] - 2026-12-30
+
 ### Added
 
 - `SpectrumRecord::summary_basis` and `SummaryBasis` state what a record's
@@ -21,6 +23,11 @@ crate adheres to [Semantic Versioning](https://semver.org/).
 
 - `SpectrumRecord::effective_tic` is `0`, not negative zero, for a spectrum
   with no peaks and no declared total. mzML could state such a total as `-0`.
+
+### Changed
+
+- `openmassspec-arrow` 4.0.1 requires Core 4.1. Its API and schema are
+  unchanged.
 
 ## [4.0.0] - 2026-11-27
 
