@@ -410,7 +410,8 @@ impl SpectrumRecord {
 
     /// Sum of `intensity`, ignoring any declared `total_ion_current`.
     pub fn array_tic(&self) -> f64 {
-        self.intensity.iter().map(|&v| v as f64).sum()
+        // `sum()` of no floats is -0.0, which would print as "-0".
+        self.intensity.iter().fold(0.0, |acc, &v| acc + v as f64)
     }
 
     /// `(mz, intensity)` of the tallest point in the arrays, ignoring any
@@ -832,6 +833,7 @@ mod tests {
         assert_eq!(rec.effective_base_peak(), Some((300.0, 42.0)));
         let empty = SpectrumRecord::new(0, 1, "scan=1").with_total_ion_current(99.0);
         assert_eq!(empty.array_tic(), 0.0);
+        assert!(empty.array_tic().is_sign_positive());
         assert_eq!(empty.array_base_peak(), None);
     }
 

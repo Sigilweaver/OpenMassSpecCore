@@ -16,6 +16,11 @@ crate adheres to [Semantic Versioning](https://semver.org/).
 - `SpectrumRecord::array_tic` and `array_base_peak` always calculate from the
   arrays, whatever the record declares.
 
+### Fixed
+
+- `SpectrumRecord::effective_tic` is `0`, not negative zero, for a spectrum
+  with no peaks and no declared total. mzML could state such a total as `-0`.
+
 ## [4.0.0] - 2026-11-27
 
 Reader authors, users of records and Python users: see
