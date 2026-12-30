@@ -18,7 +18,8 @@
 //! 2. `inv_mobility_per_peak`, when present, has the same length as `mz`.
 //! 3. `total_ion_current`, when provided by the parser, equals
 //!    `sum(intensity)` within a relative tolerance, unless the record's
-//!    `summary_basis` is [`SummaryBasis::Instrument`].
+//!    `summary_basis` is [`SummaryBasis::Instrument`] and the value is not
+//!    negative.
 //! 4. `base_peak_intensity`, when provided, equals the maximum of
 //!    `intensity` within tolerance, with the same exception.
 //! 5. MS2+ spectra carry a [`crate::PrecursorInfo`] with at least one of
@@ -374,9 +375,12 @@ fn check_one(
         }
     }
     // An instrument measurement is not a claim about the arrays, so there is
-    // nothing to compare it with. Every other check still applies.
-    let describes_arrays = s.summary_basis != Some(SummaryBasis::Instrument);
-    if let Some(tic) = s.total_ion_current.filter(|_| describes_arrays) {
+    // nothing to compare it with. A negative one is still compared, and so
+    // fails: no instrument measures it, so it was misread. Every other check
+    // still applies.
+    let compare =
+        |declared: &f64| s.summary_basis != Some(SummaryBasis::Instrument) || *declared < 0.0;
+    if let Some(tic) = s.total_ion_current.filter(compare) {
         let computed = s.array_tic();
         if !rel_close(tic, computed, FLOAT_REL_TOL) {
             return Err(ConformanceError::TicMismatch {
@@ -386,7 +390,7 @@ fn check_one(
             });
         }
     }
-    if let Some(bp) = s.base_peak_intensity.filter(|_| describes_arrays) {
+    if let Some(bp) = s.base_peak_intensity.filter(compare) {
         // An empty spectrum declares none (checked above), so the arrays
         // are not empty here.
         let computed = s
@@ -588,6 +592,19 @@ mod tests {
                 ConformanceError::BasePeakIntensityMismatch { .. }
             ));
         }
+
+        // A negative measurement was misread, whatever it claims to describe.
+        let mut negative = s.clone();
+        negative.total_ion_current = Some(-999.0);
+        let err = assert_iter_invariants([negative]).unwrap_err();
+        assert!(matches!(err, ConformanceError::TicMismatch { .. }));
+        let mut negative = s.clone();
+        negative.base_peak_intensity = Some(-50.0);
+        let err = assert_iter_invariants([negative]).unwrap_err();
+        assert!(matches!(
+            err,
+            ConformanceError::BasePeakIntensityMismatch { .. }
+        ));
 
         // Every other check still applies.
         let mut unsorted = s;
